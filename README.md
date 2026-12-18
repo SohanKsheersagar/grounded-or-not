@@ -40,17 +40,28 @@ python3 -m unittest -v
 | --- | --- |
 | `number_changed` | The same wording has different digits, such as $5 versus $6 in the demo. |
 | `negation_changed` | Removing “not” makes the two statements match. |
-| `conflicting_policy` | Both the claim and a version with different negation appear in the policy. Review both. |
+| `conflicting_policy` | A match and a possible conflict in number or negation appear together. Review both. |
 
 When a reason is present, `related` contains policy quotes for review. Unsupported claims always have null evidence. An unmatched claim can have no reason, for example a switch from days to hours.
 
+## Different wording
+
+[Word rules](wording.py) handle a few common equivalences. Try this example.
+
+```sh
+python3 checker.py 'Returns are free. Refunds take 14 days.' 'Returns cost nothing. Refunds take two weeks. Refunds take three weeks.'
+```
+
+The first two claims match. The third changes the duration. The checker treats a week as seven calendar days in recognized duration phrases and preserves “business days” as a distinct unit. It also expands simple permissions like “Members can pause and resume deliveries” into two reconstructed claims. Evidence retains the source wording.
+
+[Regression tests](test_regressions.py) pair equivalent phrases with near misses, including missing conditions, conflicting fees, and different plans.
+
 ## Where it fails
 
-- “Returns cost nothing” misses “Returns are free.” Equivalent paraphrases can require human review.
-- “Members can pause and resume deliveries” shares a subject. The checker treats it as one claim. An entire headed paragraph can also be too broad to match a single valid benefit.
-- An unmarked heading like “Gold customers” on its own line can lose its scope. A following “Shipping is free” may be approved for everyone. Use explicit conditions in each statement.
-- The conflict check covers simple negation. If a policy lists both $5 and $6 for shipping, an exact $5 match can still pass. The checker cannot resolve which rule applies.
+- “We waive the return fee” may still miss “Returns are free.” Unrecognized paraphrases need review.
+- An unfamiliar heading or a condition across paragraphs can lose its scope. A whole headed paragraph may also be too broad to match one valid benefit.
+- Similar numeric statements can list legitimate alternatives. A conflict flag asks the reviewer to resolve them. The checker does not interpret precedence or policy versions.
 
-With more time, I’d build a labeled set of policies with multiple membership tiers and measure how often changing or dropping the tier leads to false approval. I’d use those cases to improve how the checker carries conditions across sentences.
+With more time, I’d evaluate a local entailment model on labeled paraphrases and near misses. I’d track both missed matches and false approvals before allowing it to influence verdicts.
 
 See the [implementation plan](docs/plan.md) and [change history](changelog.md).

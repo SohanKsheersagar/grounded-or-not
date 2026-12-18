@@ -33,6 +33,12 @@ The first version passed its function tests, yet approved a premium-only promise
 
 Keep the checker offline. An API would introduce credentials and network access for a task whose acceptance checks are reproducible locally. The trade-off is limited paraphrase coverage. Treat unsupported claims as a review queue.
 
+## Wording review
+
+The brief allows deterministic checks and places no vocabulary restriction on answers. Accept narrow, testable equivalences while keeping the source quote. Test each change against a similar sentence that changes a number, scope or permission. Include conflicting prices and separate tier identifiers. Use unsupported for unresolved claims and explain that reviewers must check them.
+
+A semantic extension would need to judge whether a specific policy passage entails a claim. Similarity alone is insufficient because a reversed permission can be nearly identical in wording.
+
 ## Release checklist
 
 - Run the tests and demo described in the README.

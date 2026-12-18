@@ -4,6 +4,8 @@ import argparse
 import json
 import re
 
+from wording import AUDIENCE, SHARED, normalize
+
 BOUNDARY = re.compile(r"(?<=[.!;])\s+|\n+")
 JOIN = re.compile(r",?\s+(?:and|but)\s+", re.I)
 VERB = re.compile(
@@ -14,14 +16,9 @@ SCOPE = re.compile(
     r"\b(?:if|unless|except|only|when|provided|until|while|for(?!\s+\d)|neither|either)\b|:", re.I
 )
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+PLAN = re.compile(r"\b(?:plan|tier|level) \d+\b")
+CONTINUATION = re.compile(r"^(?:for|if|unless|except|only|when)\b", re.I)
 NEGATION = re.compile(r"\bnot\b\s*")
-
-
-def normalize(text):
-    text = " ".join(text.lower().replace("’", "'").split()).rstrip(".!;")
-    text = re.sub(r"^[-*•]\s+", "", text)
-    text = text.replace("can't", "cannot").replace("won't", "will not")
-    return re.sub(r"\bcannot\b", "can not", text.replace("n't", " not"))
 
 
 def statements(text):
@@ -34,6 +31,10 @@ def clauses(sentence):
     parts = JOIN.split(sentence)
     if SCOPE.search(sentence):
         return [sentence]
+    shared = SHARED.fullmatch(sentence)
+    if shared:
+        subject, first, second, obj = shared.groups()
+        return [f"{subject} {action} {obj}" for action in (first, second)]
     # A verb at the start of the second part likely shares the first subject.
     for part in parts:
         verb = VERB.search(normalize(part))
@@ -44,18 +45,30 @@ def clauses(sentence):
 
 def is_heading(line):
     line = line.strip()
-    return (line.endswith((":", ",")) or line.startswith("#")
+    return (AUDIENCE.fullmatch(line) or line.endswith((":", ",")) or line.startswith("#")
             or bool(re.match(r"^for\b.*\bonly[.!]?$", line, re.I)))
+
+
+def section_fact(lines):
+    quote = "".join(lines).strip()
+    if AUDIENCE.fullmatch(lines[0].strip()):
+        return normalize(lines[0].strip() + ": " + "".join(lines[1:])), quote
+    return normalize(quote), quote
 
 
 def policy_facts(reference):
     # A heading scopes the following paragraph, even across a blank separator.
     section = []
     has_body = False
-    for line in reference.splitlines(keepends=True):
-        if section and (is_heading(line) or (has_body and not line.strip())):
-            quote = "".join(section).strip()
-            yield normalize(quote), quote
+    lines = reference.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        following = lines[i + 1].strip() if i + 1 < len(lines) else ""
+        unfinished = line.strip() and not line.strip().endswith((".", "!", ";", "?"))
+        if not section and unfinished and CONTINUATION.match(following):
+            section.append(line)
+            continue
+        if section and has_body and (is_heading(line) or not line.strip()):
+            yield section_fact(section)
             section = []
             has_body = False
         if is_heading(line):
@@ -68,28 +81,28 @@ def policy_facts(reference):
                 for fact in clauses(sentence):
                     yield normalize(fact), sentence
     if section:
-        quote = "".join(section).strip()
-        yield normalize(quote), quote
+        yield section_fact(section)
 
 
 def assess(claim, facts):
     key = normalize(claim)
     quote = facts.get(key)
-    positive = NEGATION.sub("", key)
     for fact, source in facts.items():
-        if fact != key and NEGATION.sub("", fact) == positive:
-            if quote:
-                return {"verdict": "unsupported", "evidence": None,
-                        "reason": "conflicting_policy", "related": [quote, source]}
-            return {"verdict": "unsupported", "evidence": None,
-                    "reason": "negation_changed", "related": [source]}
+        if fact == key:
+            continue
+        if NEGATION.sub("", fact) == NEGATION.sub("", key):
+            reason = "negation_changed"
+        elif (NUMBER.search(key) and NUMBER.split(fact) == NUMBER.split(key)
+              and PLAN.findall(fact) == PLAN.findall(key)):
+            reason = "number_changed"
+        else:
+            continue
+
+        return {"verdict": "unsupported", "evidence": None,
+                "reason": "conflicting_policy" if quote else reason,
+                "related": [quote, source] if quote else [source]}
     if quote:
         return {"verdict": "supported", "evidence": quote}
-    if NUMBER.search(key):
-        for fact, source in facts.items():
-            if NUMBER.sub("#", fact) == NUMBER.sub("#", key):
-                return {"verdict": "unsupported", "evidence": None,
-                        "reason": "number_changed", "related": [source]}
     return {"verdict": "unsupported", "evidence": None}
 
 
