@@ -15,7 +15,7 @@ python3 checker.py 'Returns are free. Shipping costs $5.' 'Returns are free and 
 | Returns are free | supported | Returns are free. |
 | shipping costs $6. | unsupported | null |
 
-The CLI prints JSON. In Python, call `from checker import check` and use `check(reference, answer)` for the same list of dictionaries. Both inputs must contain text.
+The second row also has `reason` set to `number_changed` and `related` containing “Shipping costs $5.” The CLI prints JSON. In Python, call `from checker import check` and use `check(reference, answer)` for the same list of dictionaries. Both inputs must be strings containing letters or numbers. The answer must include at least one claim. Questions return unsupported and cannot serve as evidence.
 
 **Supported** means a policy statement matches after normalization. **Unsupported** means the checker found no match. A reviewer still needs to distinguish a contradiction from missing evidence or a paraphrase.
 
@@ -31,15 +31,17 @@ python3 -m unittest -v
 
 ## How it works
 
-1. Split short English statements at line breaks and whitespace after periods, exclamation marks or semicolons. Split simple clauses joined by “and” or “but” on both sides of the comparison. Keep likely conditions together.
-2. Keep recognized policy headings with their following paragraph. This prevents a premium-only benefit from automatically becoming a general promise. For reliable results, write each fact with its own conditions on one line.
-3. Normalize case, whitespace, bullet markers, trailing punctuation and common negative contractions. Match the ordered wording and return the source quote.
-4. Check for near matches. A diagnostic never upgrades a claim to supported.
+1. [Parse the document](parsing.py) into logical lines. Keep unfinished conditions together across line breaks. Attach Markdown, colon and short audience headings to the following paragraph. A new heading or a horizontal rule closes that scope.
+2. Separate list markers and sentences, protecting common abbreviations. Split joined claims only when both parts look independent. A caveat like “but exceptions apply” stays with the promise.
+3. Compare [normalized wording](wording.py) while keeping the original passage for evidence. When several passages match, prefer the exact quote.
+4. [Check all matching and conflicting passages](checker.py) before returning a verdict. Numbered plan and zone labels stay distinct from amounts.
+
+Try a scope check with `python3 checker.py 'Returns are free, but fees apply.' 'Returns are free.'`. The result is unsupported because the answer drops a caveat. [Boundary tests](test_review.py) cover this case, alternative wording, line wrapping and conflict handling.
 
 | Optional reason | Meaning |
 | --- | --- |
 | `number_changed` | The same wording has different digits, such as $5 versus $6 in the demo. |
-| `negation_changed` | Removing “not” makes the two statements match. |
+| `negation_changed` | The statements differ by a recognized negation such as “do not” or “never”. |
 | `conflicting_policy` | A match and a possible conflict in number or negation appear together. Review both. |
 
 When a reason is present, `related` contains policy quotes for review. Unsupported claims always have null evidence. An unmatched claim can have no reason, for example a switch from days to hours.
@@ -59,7 +61,8 @@ The first two claims match. The third changes the duration. The checker treats a
 ## Where it fails
 
 - “We waive the return fee” may still miss “Returns are free.” Unrecognized paraphrases need review.
-- An unfamiliar heading or a condition across paragraphs can lose its scope. A whole headed paragraph may also be too broad to match one valid benefit.
+- An unfamiliar heading or a condition across paragraphs can lose its scope. A heading quote can include earlier lines of the same paragraph.
+- Unfamiliar joined clauses stay together. A mixed answer may get a single unsupported verdict. Write one complete statement per line with its conditions when possible.
 - Similar numeric statements can list legitimate alternatives. A conflict flag asks the reviewer to resolve them. The checker does not interpret precedence or policy versions.
 
 With more time, I’d evaluate a local entailment model on labeled paraphrases and near misses. I’d track both missed matches and false approvals before allowing it to influence verdicts.

@@ -39,6 +39,12 @@ The brief allows deterministic checks and places no vocabulary restriction on an
 
 A semantic extension would need to judge whether a specific policy passage entails a claim. Similarity alone is insufficient because a reversed permission can be nearly identical in wording.
 
+## Scope and evidence review
+
+Three stages share one contract. Parsing produces a claim and an original passage. Normalization produces a comparison key without changing the passage. Assessment retains every quote for each key and gathers conflicting evidence before selecting a verdict.
+
+The acceptance test for wrapping is to insert a line break at each word boundary of a qualified statement. The full statement must still match, and a shortened promise must remain unsupported. Check both policy and answer parsing. Test negative and numeric conflicts in different orders so a change in source order cannot hide a warning.
+
 ## Release checklist
 
 - Run the tests and demo described in the README.

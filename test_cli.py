@@ -38,6 +38,7 @@ class CliTests(unittest.TestCase):
             ("Returns are free.", "Returns are free. Returns are free.", 2),
             ("One item per order; No refunds.", "No refunds.\nOne item per order.", 2),
             ("- Shipping is free.\n• No returns.", "No returns.", 1),
+            ("- Shipping is free.\n• No returns.", "Shipping is free.", 1),
             ("Gold plan:\nShipping is free.", "Gold plan: Shipping is free.", 1),
         ]:
             with self.subTest(answer=answer):
@@ -72,6 +73,12 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(row.get("reason"), reason)
                 for quote in row.get("related", []):
                     self.assertIn(quote, policy)
+
+    def test_scope_and_quotes(self):
+        policy = "Returns are free\n\nprovided items are unopened.\nShipping is free, but fees apply."
+        rows = self.invoke(policy, "Returns are free. Shipping is free. Returns are free provided items are unopened.")
+        self.assertEqual([r["verdict"] for r in rows], ["unsupported", "unsupported", "supported"])
+        self.assertEqual(rows[-1]["evidence"], "Returns are free\n\nprovided items are unopened.")
 
     def test_claim_order(self):
         rows = self.invoke("Returns are free. Delivery takes 3 days.",

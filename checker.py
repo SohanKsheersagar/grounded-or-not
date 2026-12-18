@@ -3,116 +3,70 @@
 import argparse
 import json
 import re
+from collections import defaultdict
 
-from wording import AUDIENCE, SHARED, normalize
+from parsing import claims
+from wording import normalize
 
-BOUNDARY = re.compile(r"(?<=[.!;])\s+|\n+")
-JOIN = re.compile(r",?\s+(?:and|but)\s+", re.I)
-VERB = re.compile(
-    r"\b(?:is|are|can|cannot|may|must|will|has|have|earn|receive|cost|take|"
-    r"arrive|ship|apply|include|require|pay|expire|last|need|offer|allow)s?\b", re.I
+NEGATIVE = re.compile(r"^(?:no )|\b(?:(?:do|does) )?(?:not|never)\b *")
+# Keep identifiers and compound modifiers fixed when comparing measurements.
+VALUE = re.compile(
+    r"\b(?:plan|tier|level|option|zone|version) *\d+\b|\b\d+-\w+|(\d+(?:[.,]\d+)*)"
 )
-SCOPE = re.compile(
-    r"\b(?:if|unless|except|only|when|provided|until|while|for(?!\s+\d)|neither|either)\b|:", re.I
-)
-NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-PLAN = re.compile(r"\b(?:plan|tier|level) \d+\b")
-CONTINUATION = re.compile(r"^(?:for|if|unless|except|only|when)\b", re.I)
-NEGATION = re.compile(r"\bnot\b\s*")
 
 
-def statements(text):
-    parts = [part.strip() for part in BOUNDARY.split(text.strip())]
-    return [part for part in parts if any(c.isalnum() for c in part)]
+def numeric_shape(text):
+    return VALUE.sub(lambda m: "<number>" if m[1] else m[0], text)
 
 
-def clauses(sentence):
-    # shortcut: keep potentially scoped clauses together until we have a syntax parser.
-    parts = JOIN.split(sentence)
-    if SCOPE.search(sentence):
-        return [sentence]
-    shared = SHARED.fullmatch(sentence)
-    if shared:
-        subject, first, second, obj = shared.groups()
-        return [f"{subject} {action} {obj}" for action in (first, second)]
-    # A verb at the start of the second part likely shares the first subject.
-    for part in parts:
-        verb = VERB.search(normalize(part))
-        if not verb or verb.start() == 0:
-            return [sentence]
-    return parts
-
-
-def is_heading(line):
-    line = line.strip()
-    return (AUDIENCE.fullmatch(line) or line.endswith((":", ",")) or line.startswith("#")
-            or bool(re.match(r"^for\b.*\bonly[.!]?$", line, re.I)))
-
-
-def section_fact(lines):
-    quote = "".join(lines).strip()
-    if AUDIENCE.fullmatch(lines[0].strip()):
-        return normalize(lines[0].strip() + ": " + "".join(lines[1:])), quote
-    return normalize(quote), quote
-
-
-def policy_facts(reference):
-    # A heading scopes the following paragraph, even across a blank separator.
-    section = []
-    has_body = False
-    lines = reference.splitlines(keepends=True)
-    for i, line in enumerate(lines):
-        following = lines[i + 1].strip() if i + 1 < len(lines) else ""
-        unfinished = line.strip() and not line.strip().endswith((".", "!", ";", "?"))
-        if not section and unfinished and CONTINUATION.match(following):
-            section.append(line)
-            continue
-        if section and has_body and (is_heading(line) or not line.strip()):
-            yield section_fact(section)
-            section = []
-            has_body = False
-        if is_heading(line):
-            section.append(line)
-        elif section:
-            section.append(line)
-            has_body = has_body or bool(line.strip())
-        else:
-            for sentence in statements(line):
-                for fact in clauses(sentence):
-                    yield normalize(fact), sentence
-    if section:
-        yield section_fact(section)
+def polarity_shape(text):
+    # Remove auxiliary negation and account for third-person singular agreement.
+    text = re.sub(r"\bdoes not (\w+)", r"\1s", text)
+    return NEGATIVE.sub("", text)
 
 
 def assess(claim, facts):
+    unsupported = {"verdict": "unsupported", "evidence": None}
+    if claim.endswith("?"):
+        return unsupported
+
     key = normalize(claim)
-    quote = facts.get(key)
-    for fact, source in facts.items():
+    matches = facts.get(key, [])
+    opposite, changed = [], []
+    positive = polarity_shape(key)
+    shape = numeric_shape(key)
+    for fact, sources in facts.items():
         if fact == key:
             continue
-        if NEGATION.sub("", fact) == NEGATION.sub("", key):
-            reason = "negation_changed"
-        elif (NUMBER.search(key) and NUMBER.split(fact) == NUMBER.split(key)
-              and PLAN.findall(fact) == PLAN.findall(key)):
-            reason = "number_changed"
-        else:
-            continue
+        if polarity_shape(fact) == positive:
+            opposite.extend(sources)
+        elif shape != key and numeric_shape(fact) == shape:
+            changed.extend(sources)
 
-        return {"verdict": "unsupported", "evidence": None,
-                "reason": "conflicting_policy" if quote else reason,
-                "related": [quote, source] if quote else [source]}
-    if quote:
+    if opposite or changed:
+        reason = "negation_changed" if opposite else "number_changed"
+        return {**unsupported, "reason": "conflicting_policy" if matches else reason,
+                "related": list(dict.fromkeys(matches + opposite + changed))}
+    if matches:
+        quote = min(matches, key=lambda source: (source != claim, len(source)))
         return {"verdict": "supported", "evidence": quote}
-    return {"verdict": "unsupported", "evidence": None}
+    return unsupported
 
 
 def check(reference: str, answer: str) -> list[dict]:
     """Return ordered claims with a verdict and the matching policy quote, if any."""
-    if not statements(reference) or not statements(answer):
-        raise ValueError("Reference and answer must both contain letters or numbers.")
-    facts = dict(policy_facts(reference))
-    return [{"claim": claim, **assess(claim, facts)}
-            for sentence in statements(answer) for claim in clauses(sentence)]
+    if not isinstance(reference, str) or not isinstance(answer, str):
+        raise TypeError("Reference and answer must be strings.")
+    if not all(any(c.isalnum() for c in text) for text in (reference, answer)):
+        raise ValueError("Reference and answer must contain letters or numbers.")
+    facts = defaultdict(list)
+    for fact, source in claims(reference):
+        if not fact.endswith("?"):
+            facts[normalize(fact)].append(source)
+    rows = [{"claim": claim, **assess(claim, facts)} for claim, _ in claims(answer)]
+    if not rows:
+        raise ValueError("Provide an answer with at least one claim.")
+    return rows
 
 
 if __name__ == "__main__":
