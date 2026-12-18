@@ -2,3 +2,9 @@ __pycache__/
 *.py[cod]
 .env*
 .DS_Store
+
+.nli/
+.venv/
+
+# Some ONNX Runtime builds write a local session file.
+/:memory:.ses

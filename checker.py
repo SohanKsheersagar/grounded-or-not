@@ -53,8 +53,7 @@ def assess(claim, facts):
     return unsupported
 
 
-def check(reference: str, answer: str) -> list[dict]:
-    """Return ordered claims with a verdict and the matching policy quote, if any."""
+def _evaluate(reference, answer):
     if not isinstance(reference, str) or not isinstance(answer, str):
         raise TypeError("Reference and answer must be strings.")
     if not all(any(c.isalnum() for c in text) for text in (reference, answer)):
@@ -66,15 +65,32 @@ def check(reference: str, answer: str) -> list[dict]:
     rows = [{"claim": claim, **assess(claim, facts)} for claim, _ in claims(answer)]
     if not rows:
         raise ValueError("Provide an answer with at least one claim.")
-    return rows
+    return facts, rows
+
+
+def check(reference: str, answer: str) -> list[dict]:
+    """Return ordered claims with a verdict and the matching policy quote, if any."""
+    return _evaluate(reference, answer)[1]
+
+
+def check_semantic(reference: str, answer: str) -> list[dict]:
+    """Apply local NLI to eligible unresolved claims after direct verification."""
+    from semantic import review
+
+    facts, rows = _evaluate(reference, answer)
+    evidence = [source for key, quotes in facts.items()
+                if assess(key, facts)["verdict"] == "supported" for source in quotes]
+    return review(evidence, rows)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", help="Policy text")
     parser.add_argument("answer", help="Answer to check")
+    parser.add_argument("--semantic", action="store_true", help="Use the optional local NLI model")
     args = parser.parse_args()
+    evaluate = check_semantic if args.semantic else check
     try:
-        print(json.dumps(check(args.reference, args.answer), indent=2, ensure_ascii=False))
-    except ValueError as error:
+        print(json.dumps(evaluate(args.reference, args.answer), indent=2, ensure_ascii=False))
+    except (ValueError, RuntimeError) as error:
         parser.error(str(error))

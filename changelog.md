@@ -27,3 +27,9 @@
 - Added tests for the 14 review findings, including numbered lists, question boundaries, abbreviations, Markdown, price and duration wording, shared actions, input types, exact quotes and conflict order.
 - Challenged the first revision with more restrictions and line breaks at each word boundary. Replaced the verb-presence test with a conservative check for complete statements.
 - Verified 32 test methods and both README examples from the staged files.
+
+## Optional local NLI
+
+- Added check_semantic and --semantic. The direct checker retains its standard-library-only path. Model files and local runtime state stay outside Git.
+- Tested real ONNX inference, guarded decisions, absent model behavior and long inputs. Added a 44-case comparison with the missed claims and false approvals reported separately.
+- Reproduced false approvals involving exchanges, service hours and gift cards. Adjusted the threshold and guards. The final regression run missed 6 supported claims in semantic mode and 15 in direct mode. Neither mode approved an unsupported claim in this set.

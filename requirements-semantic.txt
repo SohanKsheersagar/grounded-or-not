@@ -1,0 +1,4 @@
+# Optional CPU inference and one-time public model download.
+onnxruntime>=1.20,<2
+tokenizers>=0.21,<0.24
+huggingface_hub>=1.0,<2

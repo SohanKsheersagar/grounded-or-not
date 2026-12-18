@@ -1,6 +1,6 @@
 # Grounded or not
 
-Check a support answer against a policy. Runs offline with Python 3.9+ and the standard library.
+Check a support answer against a policy. The default mode runs offline with Python 3.9+ and the standard library.
 
 ## Try it
 
@@ -17,7 +17,13 @@ python3 checker.py 'Returns are free. Shipping costs $5.' 'Returns are free and 
 
 The second row also has `reason` set to `number_changed` and `related` containing “Shipping costs $5.” The CLI prints JSON. In Python, call `from checker import check` and use `check(reference, answer)` for the same list of dictionaries. Both inputs must be strings containing letters or numbers. The answer must include at least one claim. Questions return unsupported and cannot serve as evidence.
 
-**Supported** means a policy statement matches after normalization. **Unsupported** means the checker found no match. A reviewer still needs to distinguish a contradiction from missing evidence or a paraphrase.
+**Supported** in direct mode means a policy statement matches after normalization. **Unsupported** means the checker found no match. A reviewer still needs to distinguish a contradiction from missing evidence or a paraphrase.
+
+## Optional paraphrase check
+
+Use `check_semantic(reference, answer)` or `--semantic` for a second pass with a local Natural Language Inference (NLI) model. For example, “Damaged items are accepted” matches “We accept damaged items.” The direct checker misses that change in wording.
+
+See [setup and benchmark results](docs/semantic.md). The optional model runs locally after download. The standard command needs no installation.
 
 ## Check the examples
 
@@ -65,6 +71,6 @@ The first two claims match. The third changes the duration. The checker treats a
 - Unfamiliar joined clauses stay together. A mixed answer may get a single unsupported verdict. Write one complete statement per line with its conditions when possible.
 - Similar numeric statements can list legitimate alternatives. A conflict flag asks the reviewer to resolve them. The checker does not interpret precedence or policy versions.
 
-With more time, I’d evaluate a local entailment model on labeled paraphrases and near misses. I’d track both missed matches and false approvals before allowing it to influence verdicts.
+With more time, I’d freeze the rules and compare both modes on independently labeled customer questions, especially cases that drop an eligibility condition.
 
 See the [implementation plan](docs/plan.md) and [change history](changelog.md).
