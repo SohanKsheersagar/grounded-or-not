@@ -20,6 +20,19 @@ Compare whole statements in order. A word overlap score can stay high when a sin
 
 Defer missing-fact detection. Without a customer question or explicit list of required facts, the checker cannot tell which policy details an answer needs to include.
 
+## Revision after end-to-end testing
+
+The first version passed its function tests, yet approved a premium-only promise without its heading. It also accepted punctuation as evidence and missed a correct claim embedded in a compound policy. These failures changed the acceptance checks.
+
+| Risk | Revised check |
+| --- | --- |
+| False approval | Reject empty or punctuation-only input, keep recognized headings attached, flag opposing negations even if one sentence matches exactly. |
+| Hidden error in a mixed answer | Split simple independent clauses on both sides. Verify each verdict, its position and the original quote. |
+| Unexplained rejection | Add optional reasons and related quotes for changed numbers and negation. Keep two verdicts. |
+| CLI behaves differently from function | Launch the actual program and verify JSON, error text and exit codes. Repeat from a clean clone. |
+
+Keep the checker offline. An API would introduce credentials and network access for a task whose acceptance checks are reproducible locally. The trade-off is limited paraphrase coverage. Treat unsupported claims as a review queue.
+
 ## Release checklist
 
 - Run the tests and demo described in the README.
